@@ -1,0 +1,11 @@
+param,value
+max_charging_rate_mw,2
+max_discharging_rate_mw,2
+max_storage_volume_mwh,4
+battery_charging_efficiency,0.95
+battery_discharging_efficiency,0.95
+lifetime_years,10
+lifetime_cycles,5000
+storage_volume_degradation_rate_per_cycle,0.001
+capex_pounds,500000
+fixed_operational_costs_pounds_per_year,5000
