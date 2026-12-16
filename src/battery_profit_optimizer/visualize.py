@@ -311,6 +311,7 @@ def _plot_arbitrage_price_panel(
     discharge_mw: pd.Series,
     prices: pd.Series,
     panel_title: str,
+    market_name: str = "Market 1",
 ) -> None:
     """Plot Market Price alongside Charge (Buy) and Discharge (Sell) price lines."""
     x_dates = mdates.date2num(pd.to_datetime(timestamps))
@@ -327,7 +328,7 @@ def _plot_arbitrage_price_panel(
         color=AURORA_PALETTE["medium_gray"],
         linewidth=1.3,
         alpha=0.75,
-        label="Market 1 Price (£/MWh)",
+        label=f"{market_name} Price (£/MWh)",
         zorder=2,
     )
 
@@ -425,9 +426,10 @@ def _plot_arbitrage_price_panel(
 def plot_dispatch_schedule(
     schedule: pd.DataFrame,
     output_path: Path,
-    title: str = "Battery Dispatch & Cumulative Profit — Market 1 (Half-Hourly)",
+    title: str | None = None,
     zoom_start: pd.Timestamp | None = None,
     zoom_days: int = 3,
+    market_name: str = "Market 1",
 ) -> Path:
     """Create and save a two-panel static PNG dispatch & profit visualization.
 
@@ -510,8 +512,13 @@ def plot_dispatch_schedule(
         constrained_layout=True,
         facecolor=AURORA_PALETTE["white"],
     )
+    resolved_title = (
+        title
+        if title is not None
+        else f"Battery Dispatch & Cumulative Profit — {market_name}"
+    )
     fig.suptitle(
-        title,
+        resolved_title,
         fontsize=14,
         fontweight="bold",
         color=AURORA_PALETTE["charcoal"],
@@ -523,14 +530,14 @@ def plot_dispatch_schedule(
         bar_timestamps=agg["timestamp"],
         charge_series=[
             (
-                "Market 1 Charge (-MW)",
+                f"{market_name} Charge (-MW)",
                 agg["charge_mw"],
                 AURORA_PALETTE["market_1_charge"],
             )
         ],
         discharge_series=[
             (
-                "Market 1 Discharge (+MW)",
+                f"{market_name} Discharge (+MW)",
                 agg["discharge_mw"],
                 AURORA_PALETTE["market_1_discharge"],
             )
@@ -557,6 +564,7 @@ def plot_dispatch_schedule(
             f"({zoom_start_str} – {zoom_end_str}): "
             "Charge vs. Discharge Execution Prices"
         ),
+        market_name=market_name,
     )
     ax_zoom.xaxis.set_major_locator(mdates.HourLocator(byhour=[0, 12]))
     ax_zoom.xaxis.set_major_formatter(mdates.DateFormatter("%d %b\n%H:%M"))

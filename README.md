@@ -1,6 +1,6 @@
 # Battery profit optimizer
 
-Grid-scale battery dispatch optimizer for wholesale electricity markets (V1: Market 1 half-hourly arbitrage).
+Grid-scale battery dispatch optimizer for wholesale electricity markets (V1).
 
 ## Approach Summary
 
@@ -15,9 +15,8 @@ battery-profit-optimizer/
 │   ├── market_1_half_h.csv     # Market 1 half-hourly prices (£/MWh)
 │   └── market_2_h.csv          # Market 2 hourly prices (£/MWh, reserved for V2)
 ├── outputs/
-│   ├── market_1_schedule.csv   # Full interval-by-interval dispatch schedule
-│   ├── market_1_dispatch.png   # Two-panel dispatch & cumulative profit chart
-│   └── market_1_summary.md     # Concise executive summary of headline metrics
+│   ├── market_1/               # Market 1 standalone schedule, chart & summary
+│   └── market_2/               # Market 2 standalone schedule, chart & summary
 ├── src/battery_profit_optimizer/
 │   ├── models.py               # BatterySpecs & DispatchSummary dataclasses
 │   ├── io.py                   # CSV loading, validation, DST normalization & export
@@ -39,10 +38,12 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Run the full V1 Market 1 optimization:
+Run standalone V1 optimization (Market 1, Market 2, or both):
 
 ```bash
-python run.py
+python run.py --market 1
+python run.py --market 2
+python run.py --market all
 ```
 
 Run tests, linting, and type checks:
@@ -53,11 +54,14 @@ ruff check src tests run.py
 mypy src tests run.py
 ```
 
-## V1 Results (Market 1: `2018-01-01` to `2020-12-31`)
+## V1 Standalone Results (`2018-01-01` to `2020-12-31`)
 
-* **Intervals solved:** `52,608` half-hourly periods
-* **Total profit:** `£152,324.12`
-* **Grid energy imported:** `10,168.42 MWh`
-* **Battery energy discharged:** `9,660.00 MWh` (`2,415.00` equivalent full cycles)
-* **Grid energy exported:** `9,177.00 MWh`
-* **Outputs:** `outputs/market_1_schedule.csv`, `outputs/market_1_dispatch.png`, and `outputs/market_1_summary.md`
+| Metric                        | Market 1 (Half-Hourly) | Market 2 (Hourly)   |
+| ----------------------------- | ---------------------- | ------------------- |
+| **Intervals solved**          | `52,608`               | `26,304`            |
+| **Total profit (gross)**      | `£152,324.12`          | `£173,866.73`       |
+| **Grid energy imported**      | `10,168.42 MWh`        | `9,574.21 MWh`      |
+| **Battery energy discharged** | `9,660.00 MWh`         | `9,095.50 MWh`      |
+| **Grid energy exported**      | `9,177.00 MWh`         | `8,640.73 MWh`      |
+| **Equivalent full cycles**    | `2,415.00`             | `2,273.88`          |
+| **Outputs folder**            | `outputs/market_1/`    | `outputs/market_2/` |
