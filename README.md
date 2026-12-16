@@ -1,4 +1,4 @@
-# battery-profit-optimizer
+# Battery profit optimizer
 
 Grid-scale battery dispatch optimizer for wholesale electricity markets (V1: Market 1 half-hourly arbitrage).
 
