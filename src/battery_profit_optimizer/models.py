@@ -1,4 +1,4 @@
-"""Domain data models for battery specifications and dispatch summaries."""
+"""Domain data models for battery specifications, dispatch, and financials."""
 
 from __future__ import annotations
 
@@ -9,15 +9,13 @@ from dataclasses import dataclass
 class BatterySpecs:
     """Physical and economic parameters loaded from ``data/units.csv``.
 
-    V1 dispatch optimization uses the five physical parameters:
-    - ``max_charging_rate_mw``
-    - ``max_discharging_rate_mw``
-    - ``max_storage_volume_mwh``
-    - ``battery_charging_efficiency``
-    - ``battery_discharging_efficiency``
-
-    The remaining lifecycle and financial parameters are parsed and validated
-    so they are available for V2 extensions without changing the loader.
+    Notes on units:
+    - ``battery_charging_efficiency`` and ``battery_discharging_efficiency`` are
+      stored as decimal fractions (e.g., ``0.95`` = 95% efficiency / 5% loss).
+    - ``storage_volume_degradation_rate_per_cycle`` is stored in **percent per
+      cycle** matching the source specification (e.g., ``0.001`` = ``0.001%/cycle``
+      = ``0.00001`` fraction per cycle). Use ``degradation_fraction_per_cycle``
+      for decimal math.
     """
 
     max_charging_rate_mw: float
@@ -46,9 +44,10 @@ class BatterySpecs:
             raise ValueError("lifetime_years must be positive.")
         if self.lifetime_cycles <= 0:
             raise ValueError("lifetime_cycles must be positive.")
-        if not (0.0 <= self.storage_volume_degradation_rate_per_cycle < 1.0):
+        if not (0.0 <= self.storage_volume_degradation_rate_per_cycle < 100.0):
             raise ValueError(
-                "storage_volume_degradation_rate_per_cycle must be in [0, 1)."
+                "storage_volume_degradation_rate_per_cycle (%/cycle) "
+                "must be in [0, 100)."
             )
         if self.capex_pounds < 0:
             raise ValueError("capex_pounds must be non-negative.")
@@ -62,10 +61,15 @@ class BatterySpecs:
         """Combined charging and discharging efficiency (fraction)."""
         return self.battery_charging_efficiency * self.battery_discharging_efficiency
 
+    @property
+    def degradation_fraction_per_cycle(self) -> float:
+        """Decimal storage capacity loss per equivalent full cycle."""
+        return self.storage_volume_degradation_rate_per_cycle / 100.0
+
 
 @dataclass(frozen=True)
 class DispatchSummary:
-    """Headline performance metrics for a completed dispatch schedule."""
+    """Headline performance metrics for a V1 single-market dispatch schedule."""
 
     total_profit_gbp: float
     total_grid_energy_imported_mwh: float
@@ -75,3 +79,38 @@ class DispatchSummary:
     active_charge_intervals: int
     active_discharge_intervals: int
     total_intervals: int
+
+
+@dataclass(frozen=True)
+class FinancialSummary:
+    """V2 realized financial breakdown (gross trading, OPEX, replacement CAPEX)."""
+
+    gross_trading_profit_gbp: float
+    market_1_profit_gbp: float
+    market_2_profit_gbp: float
+    horizon_years: float
+    fixed_opex_gbp: float
+    replacement_capex_triggered: bool
+    replacement_capex_gbp: float
+    net_profit_gbp: float
+
+
+@dataclass(frozen=True)
+class MultiMarketSummary:
+    """Headline operational, lifecycle, and financial metrics for V2 co-optimization."""
+
+    total_intervals: int
+    total_grid_energy_imported_mwh: float
+    market_1_grid_imported_mwh: float
+    market_2_grid_imported_mwh: float
+    total_battery_energy_discharged_mwh: float
+    market_1_battery_discharged_mwh: float
+    market_2_battery_discharged_mwh: float
+    total_grid_energy_exported_mwh: float
+    equivalent_full_cycles: float
+    starting_capacity_mwh: float
+    ending_capacity_mwh: float
+    capacity_degraded_pct: float
+    active_charge_intervals: int
+    active_discharge_intervals: int
+    financials: FinancialSummary

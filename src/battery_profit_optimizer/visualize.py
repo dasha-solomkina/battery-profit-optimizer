@@ -577,3 +577,320 @@ def plot_dispatch_schedule(
     )
     plt.close(fig)
     return output_path
+
+
+def _plot_multi_market_price_panel(
+    ax: Axes,
+    zoom_df: pd.DataFrame,
+    panel_title: str,
+) -> None:
+    """Plot Market 1 & Market 2 prices alongside executed Buy/Sell price envelopes."""
+    x_dates = mdates.date2num(pd.to_datetime(zoom_df["timestamp"]))
+    p1 = zoom_df["market_1_price_gbp_per_mwh"].to_numpy(dtype=float)
+    p2 = zoom_df["market_2_price_gbp_per_mwh"].to_numpy(dtype=float)
+    c1 = zoom_df["market_1_charge_mw"].to_numpy(dtype=float)
+    c2 = zoom_df["market_2_charge_mw"].to_numpy(dtype=float)
+    d1 = zoom_df["market_1_discharge_mw"].to_numpy(dtype=float)
+    d2 = zoom_df["market_2_discharge_mw"].to_numpy(dtype=float)
+    tot_c = c1 + c2
+    tot_d = d1 + d2
+
+    ax.set_facecolor(AURORA_PALETTE["white"])
+
+    # Reference market price curves
+    ax.plot(
+        x_dates,
+        p1,
+        color=AURORA_PALETTE["medium_gray"],
+        linewidth=1.2,
+        alpha=0.75,
+        label="Market 1 Price",
+        zorder=2,
+    )
+    ax.plot(
+        x_dates,
+        p2,
+        color=AURORA_PALETTE["light_gray"],
+        linewidth=1.2,
+        linestyle="--",
+        alpha=0.8,
+        label="Market 2 Price",
+        zorder=2,
+    )
+
+    # Executed Charge (Buy) price envelope (power-weighted across M1 & M2)
+    chg_mask = tot_c > 1e-6
+    if chg_mask.any():
+        buy_prices = (c1[chg_mask] * p1[chg_mask] + c2[chg_mask] * p2[chg_mask]) / (
+            tot_c[chg_mask]
+        )
+        avg_buy = float((tot_c[chg_mask] * buy_prices).sum()) / float(
+            tot_c[chg_mask].sum()
+        )
+        ax.plot(
+            x_dates[chg_mask],
+            buy_prices,
+            color=AURORA_PALETTE["market_1_charge"],
+            linewidth=2.0,
+            label=f"Executed Buy Price (avg £{avg_buy:,.0f}/MWh)",
+            zorder=4,
+        )
+        m1_dom = c1[chg_mask] >= c2[chg_mask]
+        ax.scatter(
+            x_dates[chg_mask][m1_dom],
+            buy_prices[m1_dom],
+            s=22,
+            color=AURORA_PALETTE["market_1_charge"],
+            edgecolor=AURORA_PALETTE["white"],
+            linewidth=0.5,
+            zorder=5,
+        )
+        if (~m1_dom).any():
+            ax.scatter(
+                x_dates[chg_mask][~m1_dom],
+                buy_prices[~m1_dom],
+                s=22,
+                color=AURORA_PALETTE["market_2_charge"],
+                edgecolor=AURORA_PALETTE["white"],
+                linewidth=0.5,
+                zorder=5,
+            )
+
+    # Executed Discharge (Sell) price envelope (power-weighted across M1 & M2)
+    dis_mask = tot_d > 1e-6
+    if dis_mask.any():
+        sell_prices = (d1[dis_mask] * p1[dis_mask] + d2[dis_mask] * p2[dis_mask]) / (
+            tot_d[dis_mask]
+        )
+        avg_sell = float((tot_d[dis_mask] * sell_prices).sum()) / float(
+            tot_d[dis_mask].sum()
+        )
+        ax.plot(
+            x_dates[dis_mask],
+            sell_prices,
+            color=AURORA_PALETTE["market_1_discharge_line"],
+            linewidth=2.2,
+            label=f"Executed Sell Price (avg £{avg_sell:,.0f}/MWh)",
+            zorder=4,
+        )
+        m1_dom = d1[dis_mask] >= d2[dis_mask]
+        ax.scatter(
+            x_dates[dis_mask][m1_dom],
+            sell_prices[m1_dom],
+            s=28,
+            color=AURORA_PALETTE["market_1_discharge"],
+            edgecolor=AURORA_PALETTE["charcoal"],
+            linewidth=0.8,
+            zorder=6,
+        )
+        if (~m1_dom).any():
+            ax.scatter(
+                x_dates[dis_mask][~m1_dom],
+                sell_prices[~m1_dom],
+                s=28,
+                color=AURORA_PALETTE["market_2_discharge"],
+                edgecolor=AURORA_PALETTE["charcoal"],
+                linewidth=0.8,
+                zorder=6,
+            )
+
+    p_min, p_max = ax.get_ylim()
+    p_span = max(p_max - p_min, 1.0)
+    ax.set_ylim(min(0.0, p_min - p_span * 0.05), p_max + p_span * 0.20)
+
+    # Peak price callout across both markets
+    max_curve = pd.Series(p1).combine(pd.Series(p2), max)
+    peak_idx = int(max_curve.idxmax())
+    _annotate_points(
+        ax=ax,
+        x_vals=x_dates,
+        y_vals=max_curve.to_numpy(dtype=float),
+        callout_indices=[peak_idx],
+        label_prefix="Peak £",
+        label_suffix="/MWh",
+    )
+
+    ax.set_ylabel(
+        "Price (£/MWh)",
+        fontsize=10,
+        fontweight="bold",
+        color=AURORA_PALETTE["charcoal"],
+    )
+    ax.set_title(
+        panel_title,
+        fontsize=11,
+        fontweight="bold",
+        color=AURORA_PALETTE["charcoal"],
+        loc="left",
+        pad=10,
+    )
+    ax.grid(axis="y", linestyle="--", color=AURORA_PALETTE["silver_gray"], alpha=0.7)
+    ax.set_axisbelow(True)
+    ax.tick_params(colors=AURORA_PALETTE["dark_gray"], labelsize=9)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color(AURORA_PALETTE["silver_gray"])
+    ax.spines["bottom"].set_color(AURORA_PALETTE["silver_gray"])
+    ax.yaxis.set_major_formatter(
+        mticker.FuncFormatter(lambda val, _pos: f"£{val:,.0f}")
+    )
+    ax.xaxis_date()
+    ax.legend(
+        loc="upper left",
+        frameon=True,
+        facecolor=AURORA_PALETTE["white"],
+        edgecolor=AURORA_PALETTE["platinum_gray"],
+        framealpha=0.95,
+        fontsize=8.8,
+        ncol=2,
+    )
+
+
+def plot_multi_market_dispatch(
+    schedule: pd.DataFrame,
+    output_path: Path,
+    title: str = "Battery Dispatch & Cumulative Profit — V2 Co-Optimized (M1 + M2)",
+    zoom_start: pd.Timestamp | None = None,
+    zoom_days: int = 3,
+) -> Path:
+    """Create and save the V2 two-panel multi-market stacked dispatch PNG chart."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    df = schedule.copy()
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    horizon_days = (df["timestamp"].iloc[-1] - df["timestamp"].iloc[0]).days
+
+    if horizon_days >= 60:
+        agg = (
+            df.set_index("timestamp")
+            .resample("MS")
+            .agg(
+                m1_charge=("market_1_charge_mw", "mean"),
+                m2_charge=("market_2_charge_mw", "mean"),
+                m1_discharge=("market_1_discharge_mw", "mean"),
+                m2_discharge=("market_2_discharge_mw", "mean"),
+                cumulative_profit_gbp=("cumulative_profit_gbp", "last"),
+            )
+            .dropna(subset=["cumulative_profit_gbp"])
+            .reset_index()
+        )
+        last_end = agg["timestamp"].iloc[-1] + pd.DateOffset(months=1)
+        profit_timestamps = pd.Series(
+            list(agg["timestamp"]) + [last_end],
+            dtype="datetime64[ns]",
+        )
+        profit_values = pd.Series(
+            [0.0] + agg["cumulative_profit_gbp"].tolist(),
+            dtype=float,
+        )
+        bar_width_days = 22.0
+        macro_title = (
+            "Full Horizon Overview (Monthly Stacked M1 + M2 Power & Cumulative Profit)"
+        )
+        macro_y_label = "Monthly Mean Power (MW)"
+        include_year_ends = True
+    else:
+        agg = (
+            df.set_index("timestamp")
+            .resample("D")
+            .agg(
+                m1_charge=("market_1_charge_mw", "mean"),
+                m2_charge=("market_2_charge_mw", "mean"),
+                m1_discharge=("market_1_discharge_mw", "mean"),
+                m2_discharge=("market_2_discharge_mw", "mean"),
+                cumulative_profit_gbp=("cumulative_profit_gbp", "last"),
+            )
+            .dropna(subset=["cumulative_profit_gbp"])
+            .reset_index()
+        )
+        last_end = agg["timestamp"].iloc[-1] + pd.Timedelta(days=1)
+        profit_timestamps = pd.Series(
+            list(agg["timestamp"]) + [last_end],
+            dtype="datetime64[ns]",
+        )
+        profit_values = pd.Series(
+            [0.0] + agg["cumulative_profit_gbp"].tolist(),
+            dtype=float,
+        )
+        bar_width_days = 0.8
+        macro_title = (
+            "Horizon Overview (Daily Stacked M1 + M2 Power & Cumulative Profit)"
+        )
+        macro_y_label = "Daily Mean Power (MW)"
+        include_year_ends = False
+
+    zoom_df = _select_zoom_window(df, zoom_start=zoom_start, zoom_days=zoom_days)
+    zoom_start_str = zoom_df["timestamp"].iloc[0].strftime("%d %b %Y")
+    zoom_end_str = zoom_df["timestamp"].iloc[-1].strftime("%d %b %Y")
+
+    fig, (ax_full, ax_zoom) = plt.subplots(
+        nrows=2,
+        ncols=1,
+        figsize=(14, 9.4),
+        constrained_layout=True,
+        facecolor=AURORA_PALETTE["white"],
+    )
+    fig.suptitle(
+        title,
+        fontsize=14,
+        fontweight="bold",
+        color=AURORA_PALETTE["charcoal"],
+    )
+
+    _plot_macro_panel(
+        ax=ax_full,
+        bar_timestamps=agg["timestamp"],
+        charge_series=[
+            (
+                "M1 Charge (-MW)",
+                agg["m1_charge"],
+                AURORA_PALETTE["market_1_charge"],
+            ),
+            (
+                "M2 Charge (-MW)",
+                agg["m2_charge"],
+                AURORA_PALETTE["market_2_charge"],
+            ),
+        ],
+        discharge_series=[
+            (
+                "M1 Discharge (+MW)",
+                agg["m1_discharge"],
+                AURORA_PALETTE["market_1_discharge"],
+            ),
+            (
+                "M2 Discharge (+MW)",
+                agg["m2_discharge"],
+                AURORA_PALETTE["market_2_discharge"],
+            ),
+        ],
+        profit_timestamps=profit_timestamps,
+        cumulative_profit=profit_values,
+        bar_width_days=bar_width_days,
+        panel_title=macro_title,
+        y_power_label=macro_y_label,
+        include_year_ends=include_year_ends,
+    )
+    ax_full.xaxis.set_major_locator(mdates.AutoDateLocator())
+    ax_full.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+
+    _plot_multi_market_price_panel(
+        ax=ax_zoom,
+        zoom_df=zoom_df,
+        panel_title=(
+            f"{zoom_days}-Day Co-Optimized Price Spread "
+            f"({zoom_start_str} – {zoom_end_str}): "
+            "Executed Buy vs. Sell Prices (M1 & M2)"
+        ),
+    )
+    ax_zoom.xaxis.set_major_locator(mdates.HourLocator(byhour=[0, 12]))
+    ax_zoom.xaxis.set_major_formatter(mdates.DateFormatter("%d %b\n%H:%M"))
+
+    fig.savefig(
+        output_path,
+        dpi=150,
+        bbox_inches="tight",
+        facecolor=AURORA_PALETTE["white"],
+    )
+    plt.close(fig)
+    return output_path

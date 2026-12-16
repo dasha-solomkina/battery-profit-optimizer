@@ -7,7 +7,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from battery_profit_optimizer.models import BatterySpecs, DispatchSummary
+from battery_profit_optimizer.models import (
+    BatterySpecs,
+    DispatchSummary,
+    MultiMarketSummary,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +269,166 @@ def save_executive_summary(
         specs=specs,
         schedule=schedule,
         market_label=market_label,
+    )
+    output_path.write_text(content, encoding="utf-8")
+    return output_path
+
+
+def _fmt_gbp(amount: float) -> str:
+    """Format GBP currency with minus sign before the £ symbol (e.g., -£296,293.79)."""
+    if amount < 0:
+        return f"-£{abs(amount):,.2f}"
+    return f"£{amount:,.2f}"
+
+
+def format_v2_executive_summary(
+    summary: MultiMarketSummary,
+    specs: BatterySpecs,
+    schedule: pd.DataFrame,
+    v1_market_1_profit_gbp: float | None = None,
+    v1_market_2_profit_gbp: float | None = None,
+) -> str:
+    """Format a concise Markdown executive summary for a V2 multi-market run."""
+    fin = summary.financials
+    start_ts = pd.Timestamp(schedule["timestamp"].iloc[0]).strftime("%Y-%m-%d %H:%M")
+    end_ts = pd.Timestamp(schedule["timestamp"].iloc[-1]).strftime("%Y-%m-%d %H:%M")
+    idle_intervals = (
+        summary.total_intervals
+        - summary.active_charge_intervals
+        - summary.active_discharge_intervals
+    )
+    capex_status = (
+        f"-£{fin.replacement_capex_gbp:,.2f} (triggered: cycles > "
+        f"{specs.lifetime_cycles:,})"
+        if fin.replacement_capex_triggered
+        else f"£0.00 (not triggered: {summary.equivalent_full_cycles:,.1f} / "
+        f"{specs.lifetime_cycles:,} cycles)"
+    )
+
+    lines = [
+        "# Executive Summary — Battery Profit Optimizer (V2: Market 1 + Market 2)",
+        "",
+        (
+            f"**Period:** {start_ts} to {end_ts} "
+            f"({summary.total_intervals:,} half-hourly intervals)"
+        ),
+        "",
+        "## Financial Performance",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| **Gross trading profit (combined)** | **{_fmt_gbp(fin.gross_trading_profit_gbp)}** |",
+        f"| — Market 1 (half-hourly) net cash flow | {_fmt_gbp(fin.market_1_profit_gbp)} |",
+        f"| — Market 2 (hourly) net cash flow | {_fmt_gbp(fin.market_2_profit_gbp)} |",
+        (
+            f"| Fixed operational costs ({fin.horizon_years:g} yrs × "
+            f"£{specs.fixed_operational_costs_pounds_per_year:,.0f}/yr) | "
+            f"-£{fin.fixed_opex_gbp:,.2f} |"
+        ),
+        f"| Replacement CAPEX (> {specs.lifetime_cycles:,} cycles) | {capex_status} |",
+        f"| **Net profit (after OPEX & CAPEX)** | **{_fmt_gbp(fin.net_profit_gbp)}** |",
+        "",
+        "## Operational & Lifecycle Metrics",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        (
+            f"| Grid energy imported (Total / M1 / M2) | "
+            f"{summary.total_grid_energy_imported_mwh:,.2f} MWh "
+            f"({summary.market_1_grid_imported_mwh:,.2f} / "
+            f"{summary.market_2_grid_imported_mwh:,.2f}) |"
+        ),
+        (
+            f"| Battery energy discharged (Total / M1 / M2) | "
+            f"{summary.total_battery_energy_discharged_mwh:,.2f} MWh "
+            f"({summary.market_1_battery_discharged_mwh:,.2f} / "
+            f"{summary.market_2_battery_discharged_mwh:,.2f}) |"
+        ),
+        f"| Grid energy exported | {summary.total_grid_energy_exported_mwh:,.2f} MWh |",
+        (
+            f"| Equivalent full cycles | "
+            f"{summary.equivalent_full_cycles:,.2f} / {specs.lifetime_cycles:,} |"
+        ),
+        (
+            f"| Usable storage capacity (start -> end) | "
+            f"{summary.starting_capacity_mwh:.3f} MWh -> "
+            f"{summary.ending_capacity_mwh:.3f} MWh "
+            f"(-{summary.capacity_degraded_pct:.2f}%) |"
+        ),
+        (
+            f"| Active intervals (charge / discharge / idle) | "
+            f"{summary.active_charge_intervals:,} / "
+            f"{summary.active_discharge_intervals:,} / {idle_intervals:,} |"
+        ),
+    ]
+
+    if v1_market_1_profit_gbp is not None and v1_market_2_profit_gbp is not None:
+        best_single = max(v1_market_1_profit_gbp, v1_market_2_profit_gbp)
+        uplift_gbp = fin.gross_trading_profit_gbp - best_single
+        uplift_pct = (uplift_gbp / best_single) * 100.0 if best_single > 0 else 0.0
+        lines.extend(
+            [
+                "",
+                "## V1 vs. V2 Co-Optimization Benchmark (Gross Trading Profit)",
+                "",
+                "| Strategy | Gross Profit (£) |",
+                "|---|---|",
+                f"| V1 — Market 1 standalone (half-hourly) | £{v1_market_1_profit_gbp:,.2f} |",
+                f"| V1 — Market 2 standalone (hourly) | £{v1_market_2_profit_gbp:,.2f} |",
+                f"| **V2 — Co-optimized (Market 1 + Market 2)** | **£{fin.gross_trading_profit_gbp:,.2f}** |",
+                (
+                    f"| **Co-optimization uplift vs. best single market** | "
+                    f"**+£{uplift_gbp:,.2f} (+{uplift_pct:.1f}%)** |"
+                ),
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Modeling Parameters & Rules Applied (V2)",
+            "",
+            (
+                f"- Combined power caps: {specs.max_charging_rate_mw:g} MW charge / "
+                f"{specs.max_discharging_rate_mw:g} MW battery-side discharge across both markets"
+            ),
+            (
+                f"- Efficiencies: {specs.battery_charging_efficiency:.0%} charge / "
+                f"{specs.battery_discharging_efficiency:.0%} discharge "
+                f"(round-trip: {specs.round_trip_efficiency:.2%})"
+            ),
+            (
+                f"- Storage degradation: {specs.storage_volume_degradation_rate_per_cycle:g}% "
+                "per full cycle (compound, updated across rolling 3-day windows "
+                "with 1-day lookahead)"
+            ),
+            (
+                f"- Asset limits: {specs.lifetime_years} years / "
+                f"{specs.lifetime_cycles:,} cycles; replacement CAPEX = "
+                f"£{specs.capex_pounds:,.0f} if exceeded"
+            ),
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def save_v2_executive_summary(
+    summary: MultiMarketSummary,
+    specs: BatterySpecs,
+    schedule: pd.DataFrame,
+    output_path: Path,
+    v1_market_1_profit_gbp: float | None = None,
+    v1_market_2_profit_gbp: float | None = None,
+) -> Path:
+    """Write the V2 multi-market executive summary Markdown report."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    content = format_v2_executive_summary(
+        summary=summary,
+        specs=specs,
+        schedule=schedule,
+        v1_market_1_profit_gbp=v1_market_1_profit_gbp,
+        v1_market_2_profit_gbp=v1_market_2_profit_gbp,
     )
     output_path.write_text(content, encoding="utf-8")
     return output_path
