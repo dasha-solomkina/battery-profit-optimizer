@@ -50,14 +50,14 @@ def load_battery_specs(path: Path) -> BatterySpecs:
     if df["param"].isna().any() or df["value"].isna().any():
         raise ValueError(f"Units file {path} contains missing parameter names/values.")
 
-    if df["param"].duplicated().any():
-        dups = df.loc[df["param"].duplicated(), "param"].tolist()
+    clean_params = df["param"].astype(str).str.strip()
+    if clean_params.duplicated().any():
+        dups = clean_params[clean_params.duplicated()].tolist()
         raise ValueError(f"Units file {path} contains duplicate parameters: {dups}.")
 
     numeric_values = pd.to_numeric(df["value"], errors="raise")
     params: dict[str, float] = {
-        str(name).strip(): float(val)
-        for name, val in zip(df["param"], numeric_values)
+        name: float(val) for name, val in zip(clean_params, numeric_values)
     }
 
     missing = sorted(_REQUIRED_UNIT_PARAMS - set(params.keys()))
@@ -246,9 +246,9 @@ def format_executive_summary(
         ),
         "",
         (
-            "> **Note:** V1 reports gross wholesale trading profit only. Fixed "
-            "operational costs, degradation, and cycle-based CAPEX replacement "
-            "checks are planned for V2."
+            "> **Note:** V1 reports standalone gross wholesale trading profit only. "
+            "Multi-market co-optimization, degradation, fixed OPEX, and cycle-based "
+            "replacement CAPEX checks are evaluated in V2 (`outputs/v2_multi_market/`)."
         ),
         "",
     ]
@@ -326,7 +326,10 @@ def format_v2_executive_summary(
             f"-£{fin.fixed_opex_gbp:,.2f} |"
         ),
         f"| Replacement CAPEX (> {specs.lifetime_cycles:,} cycles) | {capex_status} |",
-        f"| **Net profit (after OPEX & CAPEX)** | **{_fmt_gbp(fin.net_profit_gbp)}** |",
+        (
+            f"| **Net operating profit (after OPEX; initial £{specs.capex_pounds:,.0f} "
+            f"CAPEX excluded)** | **{_fmt_gbp(fin.net_profit_gbp)}** |"
+        ),
         "",
         "## Operational & Lifecycle Metrics",
         "",
@@ -366,6 +369,8 @@ def format_v2_executive_summary(
         best_single = max(v1_market_1_profit_gbp, v1_market_2_profit_gbp)
         uplift_gbp = fin.gross_trading_profit_gbp - best_single
         uplift_pct = (uplift_gbp / best_single) * 100.0 if best_single > 0 else 0.0
+        uplift_prefix = "+" if uplift_gbp >= 0 else ""
+        pct_prefix = "+" if uplift_pct >= 0 else ""
         lines.extend(
             [
                 "",
@@ -373,12 +378,16 @@ def format_v2_executive_summary(
                 "",
                 "| Strategy | Gross Profit (£) |",
                 "|---|---|",
-                f"| V1 — Market 1 standalone (half-hourly) | £{v1_market_1_profit_gbp:,.2f} |",
-                f"| V1 — Market 2 standalone (hourly) | £{v1_market_2_profit_gbp:,.2f} |",
-                f"| **V2 — Co-optimized (Market 1 + Market 2)** | **£{fin.gross_trading_profit_gbp:,.2f}** |",
+                f"| V1 — Market 1 standalone (half-hourly) | {_fmt_gbp(v1_market_1_profit_gbp)} |",
+                f"| V1 — Market 2 standalone (hourly) | {_fmt_gbp(v1_market_2_profit_gbp)} |",
+                (
+                    "| **V2 — Co-optimized (Market 1 + Market 2)** | "
+                    f"**{_fmt_gbp(fin.gross_trading_profit_gbp)}** |"
+                ),
                 (
                     f"| **Co-optimization uplift vs. best single market** | "
-                    f"**+£{uplift_gbp:,.2f} (+{uplift_pct:.1f}%)** |"
+                    f"**{uplift_prefix}{_fmt_gbp(uplift_gbp)} "
+                    f"({pct_prefix}{uplift_pct:.1f}%)** |"
                 ),
             ]
         )

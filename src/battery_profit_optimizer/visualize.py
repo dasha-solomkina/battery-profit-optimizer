@@ -31,8 +31,8 @@ AURORA_PALETTE = {
     "market_1_charge": "#288184",  # --color_blue (Aurora Teal, buying / charging)
     "market_1_discharge": "#FFCC00",  # --color_primary (Aurora Yellow, selling)
     "market_1_discharge_line": "#E0AE00",  # Deeper gold for crisp yellow line on white
-    "market_2_charge": "#3C3C3B",  # --color_dark_gray (reserved for V2 Market 2)
-    "market_2_discharge": "#EE791A",  # --color_orange (reserved for V2 Market 2)
+    "market_2_charge": "#3C3C3B",  # --color_dark_gray (Market 2 charging in V2)
+    "market_2_discharge": "#EE791A",  # --color_orange (Market 2 discharging in V2)
     "medium_gray": "#9D9D9D",  # --color_medium_gray
     "teal_accent": "#288184",  # --color_blue
 }

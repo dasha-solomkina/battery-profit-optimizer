@@ -11,7 +11,7 @@
 | — Market 2 (hourly) net cash flow | £503,665.37 |
 | Fixed operational costs (3 yrs × £5,000/yr) | -£15,000.00 |
 | Replacement CAPEX (> 5,000 cycles) | £0.00 (not triggered: 3,503.9 / 5,000 cycles) |
-| **Net profit (after OPEX & CAPEX)** | **£192,371.59** |
+| **Net operating profit (after OPEX; initial £500,000 CAPEX excluded)** | **£192,371.59** |
 
 ## Operational & Lifecycle Metrics
 

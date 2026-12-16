@@ -19,4 +19,4 @@
 - Storage capacity: 4 MWh
 - Charging / discharging efficiency: 95% / 95% (round-trip: 90.25%)
 
-> **Note:** V1 reports gross wholesale trading profit only. Fixed operational costs, degradation, and cycle-based CAPEX replacement checks are planned for V2.
+> **Note:** V1 reports standalone gross wholesale trading profit only. Multi-market co-optimization, degradation, fixed OPEX, and cycle-based replacement CAPEX checks are evaluated in V2 (`outputs/v2_multi_market/`).

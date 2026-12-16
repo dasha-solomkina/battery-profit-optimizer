@@ -211,4 +211,7 @@ def test_v2_end_to_end_real_slice_outputs(tmp_path: Path) -> None:
     )
     assert csv_path.exists() and csv_path.stat().st_size > 0
     assert png_path.exists() and png_path.stat().st_size > 0
-    assert md_path.exists() and "Net profit" in md_path.read_text(encoding="utf-8")
+    assert (
+        md_path.exists()
+        and "Net operating profit" in md_path.read_text(encoding="utf-8")
+    )

@@ -4,11 +4,7 @@ Grid-scale battery dispatch optimizer for UK wholesale electricity markets, cove
 
 ## Approach Summary
 
-Battery dispatch across the 3-year historical wholesale dataset (`2018-01-01` to `2020-12-31`, `52,608` half-hourly Market 1 intervals aligned 2:1 with `26,304` hourly Market 2 intervals) is formulated as a sparse Mixed-Integer Linear Program (MILP) solved with SciPy's HiGHS solver (`scipy.optimize.milp`). All battery parameters are loaded dynamically from `data/units.csv`, and UK spring-forward DST duplicate timestamps in Market 1 are normalized transparently before solving. 
-
-In **V1**, each market is optimized independently with continuous power caps (`2 MW` charge / `2 MW` battery-side discharge), `4 MWh` storage, `95%` charging and discharging efficiencies (`90.25%` round-trip), and binary exclusivity constraints on non-positive-price intervals. 
-
-In **V2**, Market 1 and Market 2 are co-optimized via a rolling-horizon MILP (3-day commit windows with 1-day lookahead overlap) enforcing hourly Market 2 commitment constancy across `:00`/`:30`, combined `2 MW` instantaneous power limits, strict cross-market no-simultaneous-charge/discharge exclusivity, compound storage degradation (`0.001%/cycle`), 3-year fixed operational costs (`£15,000`), and the `5,000`-cycle replacement CAPEX check (`£500,000`). Every output schedule passes an independent physics and accounting validator before export.
+Battery dispatch over the 3-year historical wholesale dataset (`2018-01-01` to `2020-12-31`, `52,608` half-hourly Market 1 intervals aligned 2:1 with `26,304` hourly Market 2 intervals after transparently repairing 3 UK spring-forward DST duplicate hours) is formulated as a sparse Mixed-Integer Linear Program (MILP) solved with SciPy's HiGHS solver (`scipy.optimize.milp`), loading all battery specifications dynamically from `data/units.csv`. **V1** benchmarks each market independently under continuous power limits (`2 MW` charge / `2 MW` battery-side discharge), `4 MWh` storage, `95%` one-way efficiencies (`90.25%` round-trip), and binary exclusivity switches on non-positive-price intervals. **V2** co-optimizes both markets simultaneously via a rolling-horizon MILP (3-day commit windows with 1-day lookahead overlap) enforcing hourly Market 2 commitment constancy, combined `2 MW` instantaneous power limits, strict cross-market no-simultaneous-charge/discharge exclusivity, compound storage degradation (`0.001%/cycle`), 3-year fixed OPEX (`£15,000`), and the `5,000`-cycle replacement CAPEX check (`£500,000`), with every schedule verified by an independent physics and accounting validator before export.
 
 ## Project Structure
 
@@ -71,10 +67,12 @@ mypy src tests run.py
 | **Gross trading profit**           | `£152,324.12`                        | `£173,866.73`                        | `£207,371.59` (`+19.3%` vs. best single market)  |
 | **Fixed OPEX (3 yrs)**             | *(V1 physics only)*                  | *(V1 physics only)*                  | `-£15,000.00`                                    |
 | **Replacement CAPEX (>5k cycles)** | *(V1 physics only)*                  | *(V1 physics only)*                  | `£0.00` (not triggered)                          |
-| **Net profit (V2)**                | —                                    | —                                    | `£192,371.59`                                    |
+| **Net operating profit (V2)**      | —                                    | —                                    | `£192,371.59` *(excl. initial £500k CAPEX)*      |
 | **Grid energy imported**           | `10,168.42 MWh`                      | `9,574.21 MWh`                       | `14,498.45 MWh` (`11,208.00` M1 / `3,290.45` M2) |
 | **Battery energy discharged**      | `9,660.00 MWh`                       | `9,095.50 MWh`                       | `13,773.53 MWh` (`2,011.46` M1 / `11,762.07` M2) |
 | **Grid energy exported**           | `9,177.00 MWh`                       | `8,640.73 MWh`                       | `13,084.85 MWh`                                  |
 | **Equivalent full cycles**         | `2,415.00`                           | `2,273.88`                           | `3,503.87 / 5,000`                               |
 | **Usable capacity (start → end)**  | `4.000 MWh` (fixed)                  | `4.000 MWh` (fixed)                  | `4.000 → 3.862 MWh` (`-3.44%`)                   |
 | **Outputs folder**                 | `outputs/v1_single_market/market_1/` | `outputs/v1_single_market/market_2/` | `outputs/v2_multi_market/`                       |
+
+*Notes:* `data/units.csv` *stores one-way retention efficiencies (*`0.95 = 1 - 0.05` *loss) and raw degradation (*`0.001` *=* `0.001%/cycle`*). Both V1 and V2 apply a* `2 MW` *battery-side discharge cap (*`1.9 MW` *max grid export); V2 assumes the battery is already installed at* `2018-01-01`*, subtracting 3 years of fixed OPEX and triggering* `£500,000` *replacement CAPEX only if cycles exceed* `5,000`*.*
